@@ -3,6 +3,5 @@ networkx
 pandas
 numpy
 matplotlib
-pyvis
-joblib
 scikit-learn
+joblib
