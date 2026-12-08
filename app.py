@@ -13,7 +13,8 @@ st.caption("SNA & AI Semester Project — Project 1: Network of a Trending Topic
 # ---------------- LOAD DATA & MODELS ----------------
 @st.cache_data
 def load_data():
-    edges = pd.read_csv("reddit_core_edges.csv")
+    # Make sure the filename matches exactly what is on GitHub
+    edges = pd.read_csv("reddit_core_edges.csv") 
     metrics = pd.read_csv("reddit_core_metrics.csv")
     ml_results = pd.read_csv("ml_results.csv")
     importances = pd.read_csv("feature_importances.csv", index_col=0)["importance"]
@@ -35,7 +36,7 @@ except Exception as e:
 
 FEATURES = ["out_degree", "pagerank", "betweenness", "clustering", "neg_sentiment_ratio", "community"]
 
-# --- ADD YOUR COMMUNITY NAMES HERE ---
+# --- COMMUNITY NAMES (Based on your data) ---
 COMMUNITY_NAMES = {
     1: "Mainstream & Ask",
     5: "Gaming & Tech",
@@ -48,7 +49,7 @@ COMMUNITY_NAMES = {
     9: "Science",
     17: "Education"
 }
-# Fill in the rest based on Step 1, defaulting to "Community X"
+# Fill in the rest, defaulting to "Community X"
 for c in metrics["community"].unique():
     if c not in COMMUNITY_NAMES:
         COMMUNITY_NAMES[c] = f"Community {c}"
@@ -83,7 +84,7 @@ def draw_graph(top_n, measure, community_name):
     colors = [color_map[name] for name in comm_names_in_graph]
     
     nx.draw_networkx_edges(G, pos, ax=ax, alpha=0.15, arrows=False, edge_color="#8fa8c8")
-    nodes = nx.draw_networkx_nodes(G, pos, ax=ax, node_size=sizes, node_color=colors, cmap="tab20", alpha=0.9)
+    nx.draw_networkx_nodes(G, pos, ax=ax, node_size=sizes, node_color=colors, cmap="tab20", alpha=0.9)
     
     labels = {n: n for n in df.head(15)["subreddit"] if n in G}
     nx.draw_networkx_labels(G, pos, labels=labels, ax=ax, font_size=8, font_color="white")
