@@ -30,18 +30,38 @@ try:
     edges, metrics, ml_results, importances = load_data()
     rf, lr, scaler = load_models()
 except Exception as e:
-    st.error(f"Error loading files. Make sure all CSVs and .joblib files are in the same folder. Error: {e}")
+    st.error(f"Error loading files. Make sure all CSVs and .joblib files are uploaded to GitHub. Error: {e}")
     st.stop()
 
 FEATURES = ["out_degree", "pagerank", "betweenness", "clustering", "neg_sentiment_ratio", "community"]
-COMMUNITIES = sorted(metrics["community"].dropna().astype(int).unique().tolist())
+
+# --- ADD YOUR COMMUNITY NAMES HERE ---
+COMMUNITY_NAMES = {
+    1: "Mainstream & Ask",
+    5: "Gaming & Tech",
+    25: "Meta & Controversy",
+    14: "Music & Arts",
+    6: "Sports",
+    10: "Technology",
+    20: "Movies & TV",
+    4: "Politics",
+    9: "Science",
+    17: "Education"
+}
+# Fill in the rest based on Step 1, defaulting to "Community X"
+for c in metrics["community"].unique():
+    if c not in COMMUNITY_NAMES:
+        COMMUNITY_NAMES[c] = f"Community {c}"
+
+# Map the names to the metrics dataframe
+metrics["community_name"] = metrics["community"].map(COMMUNITY_NAMES)
 
 # ---------------- HELPER FUNCTIONS ----------------
-def draw_graph(top_n, measure, community):
-    if community == "All":
+def draw_graph(top_n, measure, community_name):
+    if community_name == "All":
         df = metrics.sort_values(measure, ascending=False).head(int(top_n))
     else:
-        df = metrics[metrics["community"] == int(community)]
+        df = metrics[metrics["community_name"] == community_name]
         df = df.sort_values(measure, ascending=False).head(int(top_n))
     
     keep = set(df["subreddit"])
@@ -55,15 +75,26 @@ def draw_graph(top_n, measure, community):
     
     pr = metrics.set_index("subreddit")["pagerank"]
     sizes = [50 + 800 * (pr.get(n, 0) / pr.max()) for n in G.nodes()]
-    colors = [metrics.set_index("subreddit")["community"].get(n, 0) for n in G.nodes()]
+    
+    # Use the community name for the legend/colors
+    comm_names_in_graph = [metrics.set_index("subreddit")["community_name"].get(n, "Unknown") for n in G.nodes()]
+    unique_names = list(set(comm_names_in_graph))
+    color_map = {name: i for i, name in enumerate(unique_names)}
+    colors = [color_map[name] for name in comm_names_in_graph]
     
     nx.draw_networkx_edges(G, pos, ax=ax, alpha=0.15, arrows=False, edge_color="#8fa8c8")
-    nx.draw_networkx_nodes(G, pos, ax=ax, node_size=sizes, node_color=colors, cmap="tab20", alpha=0.9)
+    nodes = nx.draw_networkx_nodes(G, pos, ax=ax, node_size=sizes, node_color=colors, cmap="tab20", alpha=0.9)
     
     labels = {n: n for n in df.head(15)["subreddit"] if n in G}
     nx.draw_networkx_labels(G, pos, labels=labels, ax=ax, font_size=8, font_color="white")
     ax.set_title(f"Top {len(G)} subreddits by {measure}", color="white")
     ax.axis("off")
+    
+    # Add a legend
+    import matplotlib.patches as mpatches
+    patches = [mpatches.Patch(color=plt.cm.tab20(color_map[name]/20), label=name) for name in unique_names]
+    ax.legend(handles=patches, loc='upper right', bbox_to_anchor=(1.15, 1), facecolor="#0e1117", labelcolor="white")
+    
     return fig
 
 def predict_from_features(out_degree, pagerank, betweenness, clustering, neg_ratio, community):
@@ -79,7 +110,7 @@ def predict_from_features(out_degree, pagerank, betweenness, clustering, neg_rat
 st.sidebar.header("⚙️ Controls")
 top_n = st.sidebar.slider("Max nodes in graph", 10, 600, 250, step=50)
 measure = st.sidebar.selectbox("Rank graph by", ["pagerank", "in_degree", "betweenness"])
-community_filter = st.sidebar.selectbox("Filter by Community", ["All"] + [str(c) for c in COMMUNITIES])
+community_filter = st.sidebar.selectbox("Filter by Community", ["All"] + sorted(metrics["community_name"].unique()))
 
 # ---------------- KEY METRICS STRIP ----------------
 c1, c2, c3, c4, c5, c6 = st.columns(6)
@@ -95,22 +126,20 @@ tab1, tab2, tab3 = st.tabs(["🌐 Network Graph", "🏆 Influencers & Bridges", 
 
 with tab1:
     st.subheader("Interactive Network Graph")
-    st.markdown("Node size = PageRank, Node color = Community. (Hover over nodes if running locally).")
+    st.markdown("Node size = PageRank, Node color = Community Name.")
     fig = draw_graph(top_n, measure, community_filter)
     st.pyplot(fig)
 
 with tab2:
     st.subheader("Top Influencers & Bridges")
     k = st.slider("Select Top K", 5, 50, 15)
-    tbl = metrics.sort_values(measure, ascending=False).head(k)[["subreddit", "in_degree", "out_degree", "pagerank", "betweenness", "community"]]
+    tbl = metrics.sort_values(measure, ascending=False).head(k)[["subreddit", "in_degree", "out_degree", "pagerank", "betweenness", "community_name"]]
     st.dataframe(tbl, use_container_width=True, hide_index=True)
-    
     st.info("**Hubs vs bridges:** `askreddit` / `iama` rank high on all measures (both hubs and bridges). `subredditdrama` is a pure **bridge** — highest betweenness despite moderate in-degree, connecting separate communities.")
 
 with tab3:
     st.subheader("ML Results")
     st.dataframe(ml_results, use_container_width=True, hide_index=True)
-    
     st.markdown("**Random Forest** is more precise (P=0.90); **Logistic Regression** has higher recall (R=0.82). AUC ≈ 0.95 for both. PageRank is the strongest feature (~48%).")
     
     st.subheader("Feature Importances")
@@ -121,7 +150,6 @@ with tab3:
     
     st.divider()
     st.subheader("🔮 Predict Influencer Status")
-    
     with st.form("prediction_form"):
         col1, col2, col3 = st.columns(3)
         with col1:
@@ -132,10 +160,9 @@ with tab3:
             clustering = st.number_input("clustering", value=0.3, format="%.2f")
         with col3:
             neg_ratio = st.number_input("neg_sentiment_ratio", value=0.05, format="%.2f")
-            community = st.number_input("community", value=1)
+            community = st.number_input("community (number)", value=1)
             
         submitted = st.form_submit_button("Predict")
-        
         if submitted:
             res_rf, res_lr = predict_from_features(out_degree, pagerank, betweenness, clustering, neg_ratio, community)
             st.success(f"**Random Forest:** {res_rf}")
