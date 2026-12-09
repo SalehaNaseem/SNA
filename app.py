@@ -4,7 +4,6 @@ import networkx as nx
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 import joblib
-import os
 
 # ---------------- PAGE CONFIG ----------------
 st.set_page_config(page_title="Reddit Influence Network", page_icon="🕸️", layout="wide")
@@ -18,8 +17,8 @@ st.markdown("""
         color: #ffffff;
     }
     
-    /* Force all text to be white */
-    h1, h2, h3, h4, h5, h6, p, span, div, label {
+    /* Force all standard text to be white */
+    h1, h2, h3, h4, h5, h6, p, span, label {
         color: #ffffff !important;
     }
     
@@ -58,20 +57,24 @@ st.markdown("""
         font-weight: bold;
     }
     
-    /* Style the sliders and selectboxes */
-    .stSelectbox div[data-baseweb="select"] > div {
-        background-color: #0d1117;
+    /* FIX: Make the text inside alert boxes BLACK so it's readable */
+    [data-testid="stAlert"] p, [data-testid="stAlert"] div {
+        color: #000000 !important;
+        font-weight: 500;
+    }
+
+    /* FIX: Style the predict button */
+    .stButton>button {
+        background-color: #58a6ff;
         color: white;
+        font-weight: bold;
+        border: none;
+        border-radius: 5px;
+        padding: 10px 24px;
     }
-    .stSlider div[data-baseweb="slider"] {
-        color: #58a6ff;
-    }
-    
-    /* Dataframe styling */
-    .stDataFrame {
-        border-radius: 10px;
-        overflow: hidden;
-        border: 1px solid #30363d;
+    .stButton>button:hover {
+        background-color: #3182ce;
+        color: white;
     }
     </style>
 """, unsafe_allow_html=True)
@@ -82,6 +85,7 @@ st.caption("SNA & AI Semester Project — Project 1: Network of a Trending Topic
 # ---------------- LOAD DATA & MODELS ----------------
 @st.cache_data
 def load_data():
+    # Make sure this matches your GitHub file name!
     edges = pd.read_csv("tiny_edges.csv")
     metrics = pd.read_csv("reddit_core_metrics.csv")
     ml_results = pd.read_csv("ml_results.csv")
@@ -95,17 +99,12 @@ def load_models():
     scaler = joblib.load("scaler.joblib")
     return rf, lr, scaler
 
-try:
-    edges, metrics, ml_results, importances = load_data()
-    rf, lr, scaler = load_models()
-except Exception as e:
-    st.error(f"Error loading files. Please check file names. Error: {e}")
-    st.stop()
+edges, metrics, ml_results, importances = load_data()
+rf, lr, scaler = load_models()
 
 FEATURES = ["out_degree", "pagerank", "betweenness", "clustering", "neg_sentiment_ratio", "community"]
 
-# --- COMMUNITY NAMES (Simple Numbering) ---
-# This automatically creates "Community 1", "Community 2", etc.
+# --- COMMUNITY NAMES ---
 metrics["community_name"] = metrics["community"].apply(lambda x: f"Community {int(x)}")
 
 # ---------------- HELPER FUNCTIONS ----------------
@@ -161,7 +160,8 @@ with st.sidebar:
     st.header("⚙️ Controls")
     top_n = st.slider("Max nodes in graph", 10, 600, 250, step=50)
     measure = st.selectbox("Rank graph by", ["pagerank", "in_degree", "betweenness"])
-    # Sort communities numerically so it's 1, 2, 3... not 1, 10, 11, 2
+    
+    # Sort communities numerically
     comm_list = ["All"] + sorted([f"Community {int(c)}" for c in metrics["community"].unique()], key=lambda x: int(x.split(" ")[1]))
     community_filter = st.selectbox("Filter by Community", comm_list)
 
@@ -214,21 +214,21 @@ with tab3:
     
     st.divider()
     st.subheader("🔮 Predict Influencer Status")
-    with st.form("prediction_form"):
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            out_degree = st.number_input("Out-Degree", value=100)
-            pagerank = st.number_input("PageRank", value=0.005, format="%.5f")
-        with col2:
-            betweenness = st.number_input("Betweenness", value=0.01, format="%.4f")
-            clustering = st.number_input("Clustering", value=0.3, format="%.2f")
-        with col3:
-            neg_ratio = st.number_input("Negative Sentiment Ratio", value=0.05, format="%.2f")
-            community = st.number_input("Community ID", value=1)
-            
-        submitted = st.form_submit_button("Predict Influencer", use_container_width=True)
+    
+    # Removed the st.form to fix the invisible button issue. 
+    # We use columns and a normal button.
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        out_degree = st.number_input("Out-Degree", value=100)
+        pagerank = st.number_input("PageRank", value=0.005, format="%.5f")
+    with col2:
+        betweenness = st.number_input("Betweenness", value=0.01, format="%.4f")
+        clustering = st.number_input("Clustering", value=0.3, format="%.2f")
+    with col3:
+        neg_ratio = st.number_input("Negative Sentiment Ratio", value=0.05, format="%.2f")
+        community = st.number_input("Community ID", value=1)
         
-        if submitted:
-            res_rf, res_lr = predict_from_features(out_degree, pagerank, betweenness, clustering, neg_ratio, community)
-            st.success(f"**Random Forest:** {res_rf}")
-            st.info(f"**Logistic Regression:** {res_lr}")
+    if st.button("Predict Influencer", use_container_width=True):
+        res_rf, res_lr = predict_from_features(out_degree, pagerank, betweenness, clustering, neg_ratio, community)
+        st.success(f"**Random Forest:** {res_rf}")
+        st.info(f"**Logistic Regression:** {res_lr}")
