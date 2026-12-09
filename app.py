@@ -12,10 +12,15 @@ st.set_page_config(page_title="Reddit Influence Network", page_icon="🕸️", l
 # ---------------- CUSTOM CSS FOR BEAUTIFUL LAYOUT ----------------
 st.markdown("""
     <style>
-    /* Main background and text */
+    /* Main background */
     .stApp {
-        background-color: #0e1117;
-        color: #fafafa;
+        background-color: #0d1117;
+        color: #ffffff;
+    }
+    
+    /* Force all text to be white */
+    h1, h2, h3, h4, h5, h6, p, span, div, label {
+        color: #ffffff !important;
     }
     
     /* Sidebar styling */
@@ -27,13 +32,13 @@ st.markdown("""
     /* Beautiful Metric Cards */
     [data-testid="stMetric"] {
         background-color: #161b22;
-        border: 1px solid #30363d;
+        border: 1px solid #58a6ff;
         padding: 15px;
         border-radius: 10px;
-        box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        box-shadow: 0 4px 6px rgba(88, 166, 255, 0.1);
     }
     [data-testid="stMetricValue"] {
-        color: #58a6ff;
+        color: #58a6ff !important;
         font-weight: bold;
     }
     
@@ -43,20 +48,30 @@ st.markdown("""
     }
     .stTabs [data-baseweb="tab"] {
         background-color: #161b22;
-        border-radius: 5px 5px 0 0;
+        border-radius: 8px 8px 0 0;
         padding: 10px 20px;
-        color: #8b949e;
+        color: #8b949e !important;
     }
     .stTabs [aria-selected="true"] {
-        background-color: #58a6ff;
-        color: white;
+        background-color: #58a6ff !important;
+        color: #ffffff !important;
         font-weight: bold;
+    }
+    
+    /* Style the sliders and selectboxes */
+    .stSelectbox div[data-baseweb="select"] > div {
+        background-color: #0d1117;
+        color: white;
+    }
+    .stSlider div[data-baseweb="slider"] {
+        color: #58a6ff;
     }
     
     /* Dataframe styling */
     .stDataFrame {
         border-radius: 10px;
         overflow: hidden;
+        border: 1px solid #30363d;
     }
     </style>
 """, unsafe_allow_html=True)
@@ -67,8 +82,7 @@ st.caption("SNA & AI Semester Project — Project 1: Network of a Trending Topic
 # ---------------- LOAD DATA & MODELS ----------------
 @st.cache_data
 def load_data():
-    # Note: Ensure this matches your GitHub file name (tiny_edges.csv or reddit_core_edges.csv)
-    edges = pd.read_csv("tiny_edges.csv") 
+    edges = pd.read_csv("tiny_edges.csv")
     metrics = pd.read_csv("reddit_core_metrics.csv")
     ml_results = pd.read_csv("ml_results.csv")
     importances = pd.read_csv("feature_importances.csv", index_col=0)["importance"]
@@ -90,16 +104,9 @@ except Exception as e:
 
 FEATURES = ["out_degree", "pagerank", "betweenness", "clustering", "neg_sentiment_ratio", "community"]
 
-# --- COMMUNITY NAMES ---
-COMMUNITY_NAMES = {
-    1: "Mainstream & Ask", 5: "Gaming & Tech", 25: "Meta & Controversy",
-    14: "Music & Arts", 6: "Sports", 10: "Technology",
-    20: "Movies & TV", 4: "Politics", 9: "Science", 17: "Education"
-}
-for c in metrics["community"].unique():
-    if c not in COMMUNITY_NAMES:
-        COMMUNITY_NAMES[c] = f"Community {c}"
-metrics["community_name"] = metrics["community"].map(COMMUNITY_NAMES)
+# --- COMMUNITY NAMES (Simple Numbering) ---
+# This automatically creates "Community 1", "Community 2", etc.
+metrics["community_name"] = metrics["community"].apply(lambda x: f"Community {int(x)}")
 
 # ---------------- HELPER FUNCTIONS ----------------
 def draw_graph(top_n, measure, community_name):
@@ -115,8 +122,8 @@ def draw_graph(top_n, measure, community_name):
     G = nx.from_pandas_edgelist(e, "SOURCE_SUBREDDIT", "TARGET_SUBREDDIT", create_using=nx.DiGraph()).subgraph(keep)
     
     pos = nx.spring_layout(G, seed=42, k=0.3)
-    fig, ax = plt.subplots(figsize=(10, 6), facecolor="#0e1117")
-    ax.set_facecolor("#0e1117")
+    fig, ax = plt.subplots(figsize=(10, 6), facecolor="#0d1117")
+    ax.set_facecolor("#0d1117")
     
     pr = metrics.set_index("subreddit")["pagerank"]
     sizes = [50 + 800 * (pr.get(n, 0) / pr.max()) for n in G.nodes()]
@@ -126,7 +133,7 @@ def draw_graph(top_n, measure, community_name):
     color_map = {name: i for i, name in enumerate(unique_names)}
     colors = [color_map[name] for name in comm_names_in_graph]
     
-    nx.draw_networkx_edges(G, pos, ax=ax, alpha=0.15, arrows=False, edge_color="#8fa8c8")
+    nx.draw_networkx_edges(G, pos, ax=ax, alpha=0.2, arrows=False, edge_color="#8b949e")
     nx.draw_networkx_nodes(G, pos, ax=ax, node_size=sizes, node_color=colors, cmap="tab20", alpha=0.9)
     
     labels = {n: n for n in df.head(15)["subreddit"] if n in G}
@@ -135,7 +142,7 @@ def draw_graph(top_n, measure, community_name):
     ax.axis("off")
     
     patches = [mpatches.Patch(color=plt.cm.tab20(color_map[name]/20), label=name) for name in unique_names]
-    legend = ax.legend(handles=patches, loc='upper right', bbox_to_anchor=(1.2, 1), facecolor="#0e1117", labelcolor="white", title="Communities", title_fontsize=12)
+    legend = ax.legend(handles=patches, loc='upper right', bbox_to_anchor=(1.2, 1), facecolor="#161b22", labelcolor="white", title="Communities", title_fontsize=12)
     plt.setp(legend.get_title(), color='white')
     
     return fig
@@ -151,11 +158,12 @@ def predict_from_features(out_degree, pagerank, betweenness, clustering, neg_rat
 
 # ---------------- SIDEBAR ----------------
 with st.sidebar:
-    st.image("https://upload.wikimedia.org/wikipedia/commons/thumb/5/58/Reddit_logo_new.svg/1200px-Reddit_logo_new.svg.png", width=100)
     st.header("⚙️ Controls")
     top_n = st.slider("Max nodes in graph", 10, 600, 250, step=50)
     measure = st.selectbox("Rank graph by", ["pagerank", "in_degree", "betweenness"])
-    community_filter = st.selectbox("Filter by Community", ["All"] + sorted(metrics["community_name"].unique()))
+    # Sort communities numerically so it's 1, 2, 3... not 1, 10, 11, 2
+    comm_list = ["All"] + sorted([f"Community {int(c)}" for c in metrics["community"].unique()], key=lambda x: int(x.split(" ")[1]))
+    community_filter = st.selectbox("Filter by Community", comm_list)
 
 # ---------------- KEY METRICS STRIP ----------------
 st.markdown("### 📊 Network Overview")
@@ -195,8 +203,8 @@ with tab3:
     st.markdown("> **Insight:** Random Forest is more precise (P=0.90); Logistic Regression has higher recall (R=0.82). AUC ≈ 0.95 for both. PageRank is the strongest feature (~48%).")
     
     st.subheader("Feature Importances")
-    fig_imp, ax_imp = plt.subplots(figsize=(8, 4), facecolor="#0e1117")
-    ax_imp.set_facecolor("#0e1117")
+    fig_imp, ax_imp = plt.subplots(figsize=(8, 4), facecolor="#0d1117")
+    ax_imp.set_facecolor("#0d1117")
     importances.sort_values().plot.barh(ax=ax_imp, color="#58a6ff")
     ax_imp.set_xlabel("Importance", color="white")
     ax_imp.tick_params(colors="white")
