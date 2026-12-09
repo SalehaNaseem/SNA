@@ -57,6 +57,22 @@ st.markdown("""
         font-weight: bold;
     }
     
+    /* Style the sliders and selectboxes */
+    .stSelectbox div[data-baseweb="select"] > div {
+        background-color: #0d1117;
+        color: white;
+    }
+    .stSlider div[data-baseweb="slider"] {
+        color: #58a6ff;
+    }
+    
+    /* Dataframe styling */
+    .stDataFrame {
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid #30363d;
+    }
+
     /* FIX: Make the text inside alert boxes BLACK so it's readable */
     [data-testid="stAlert"] p, [data-testid="stAlert"] div {
         color: #000000 !important;
@@ -85,8 +101,8 @@ st.caption("SNA & AI Semester Project — Project 1: Network of a Trending Topic
 # ---------------- LOAD DATA & MODELS ----------------
 @st.cache_data
 def load_data():
-    # Make sure this matches your GitHub file name!
-    edges = pd.read_csv("tiny_edges.csv")
+    # Ensure this matches your GitHub file name!
+    edges = pd.read_csv("reddit_core_edges.csv") 
     metrics = pd.read_csv("reddit_core_metrics.csv")
     ml_results = pd.read_csv("ml_results.csv")
     importances = pd.read_csv("feature_importances.csv", index_col=0)["importance"]
@@ -146,13 +162,18 @@ def draw_graph(top_n, measure, community_name):
     
     return fig
 
-def predict_from_features(out_degree, pagerank, betweenness, clustering, neg_ratio, community):
+def predict_from_features(out_degree, pagerank, betweenness, clustering, neg_ratio, community, threshold):
     x = pd.DataFrame([[out_degree, pagerank, betweenness, clustering, neg_ratio, community]], columns=FEATURES)
+    
     p_rf = rf.predict_proba(x)[0, 1]
     p_lr = lr.predict_proba(scaler.transform(x))[0, 1]
     
-    res_rf = f"🌟 TOP INFLUENCER (prob={p_rf:.2f})" if p_rf >= 0.5 else f"not an influencer (prob={p_rf:.2f})"
-    res_lr = f"🌟 TOP INFLUENCER (prob={p_lr:.2f})" if p_lr >= 0.5 else f"not an influencer (prob={p_lr:.2f})"
+    class_rf = "🌟 TOP INFLUENCER" if p_rf >= threshold else "not an influencer"
+    class_lr = "🌟 TOP INFLUENCER" if p_lr >= threshold else "not an influencer"
+    
+    res_rf = f"**Class:** {class_rf} \n\n**Probability:** {p_rf*100:.1f}%"
+    res_lr = f"**Class:** {class_lr} \n\n**Probability:** {p_lr*100:.1f}%"
+    
     return res_rf, res_lr
 
 # ---------------- SIDEBAR ----------------
@@ -161,7 +182,6 @@ with st.sidebar:
     top_n = st.slider("Max nodes in graph", 10, 600, 250, step=50)
     measure = st.selectbox("Rank graph by", ["pagerank", "in_degree", "betweenness"])
     
-    # Sort communities numerically
     comm_list = ["All"] + sorted([f"Community {int(c)}" for c in metrics["community"].unique()], key=lambda x: int(x.split(" ")[1]))
     community_filter = st.selectbox("Filter by Community", comm_list)
 
@@ -215,20 +235,21 @@ with tab3:
     st.divider()
     st.subheader("🔮 Predict Influencer Status")
     
-    # Removed the st.form to fix the invisible button issue. 
-    # We use columns and a normal button.
+    threshold = st.slider("Decision Threshold (Probability needed to classify as Influencer)", 
+                          min_value=0.0, max_value=1.0, value=0.50, step=0.05)
+    
     col1, col2, col3 = st.columns(3)
     with col1:
-        out_degree = st.number_input("Out-Degree", value=100)
-        pagerank = st.number_input("PageRank", value=0.005, format="%.5f")
+        out_degree = st.number_input("Out-Degree", value=5429)
+        pagerank = st.number_input("PageRank", value=0.025, format="%.5f")
     with col2:
-        betweenness = st.number_input("Betweenness", value=0.01, format="%.4f")
-        clustering = st.number_input("Clustering", value=0.3, format="%.2f")
+        betweenness = st.number_input("Betweenness", value=0.115, format="%.4f")
+        clustering = st.number_input("Clustering", value=0.25, format="%.2f")
     with col3:
-        neg_ratio = st.number_input("Negative Sentiment Ratio", value=0.05, format="%.2f")
+        neg_ratio = st.number_input("Negative Sentiment Ratio", value=0.01, format="%.2f")
         community = st.number_input("Community ID", value=1)
         
     if st.button("Predict Influencer", use_container_width=True):
-        res_rf, res_lr = predict_from_features(out_degree, pagerank, betweenness, clustering, neg_ratio, community)
-        st.success(f"**Random Forest:** {res_rf}")
-        st.info(f"**Logistic Regression:** {res_lr}")
+        res_rf, res_lr = predict_from_features(out_degree, pagerank, betweenness, clustering, neg_ratio, community, threshold)
+        st.success(f"**Random Forest:**\n\n{res_rf}")
+        st.info(f"**Logistic Regression:**\n\n{res_lr}")
