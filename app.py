@@ -102,7 +102,7 @@ st.caption("SNA & AI Semester Project — Project 1: Network of a Trending Topic
 @st.cache_data
 def load_data():
     # Ensure this matches your GitHub file name!
-    edges = pd.read_csv("reddit_core_edges.csv") 
+    edges = pd.read_csv("tiny_edges.csv")
     metrics = pd.read_csv("reddit_core_metrics.csv")
     ml_results = pd.read_csv("ml_results.csv")
     importances = pd.read_csv("feature_importances.csv", index_col=0)["importance"]
